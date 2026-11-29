@@ -9,13 +9,14 @@ import ctypes
 import threading
 from ctypes import wintypes
 
+SNIP = [("Ctrl+Alt+S", "ctrl+alt+s"), ("Ninguno", "none")]   # captura de pantalla
 OPTIONS = [("Ctrl+F1", "ctrl+f1"), ("Alt+F1", "alt+f1"), ("Shift+F1", "shift+f1"),
            ("Ctrl+Shift+F1", "ctrl+shift+f1"), ("Ctrl+Alt+H", "ctrl+alt+h"), ("Ninguno", "none")]
 # Tecla del modo IA: sola (sin modificadores) porque se aprieta mientras grabás; se registra SOLO
 # durante el dictado, así el resto del tiempo F10/F8 siguen andando normal en tus apps.
 AI_OPTIONS = [("F10", "f10"), ("F8", "f8"), ("F11", "f11"), ("F7", "f7"), ("Ninguna", "none")]
 _KEYS = {"ctrl+f1": (0x2, 0x70), "alt+f1": (0x1, 0x70), "shift+f1": (0x4, 0x70),
-         "ctrl+shift+f1": (0x6, 0x70), "ctrl+alt+h": (0x3, 0x48),
+         "ctrl+shift+f1": (0x6, 0x70), "ctrl+alt+h": (0x3, 0x48), "ctrl+alt+s": (0x3, 0x53),
          "f7": (0, 0x76), "f8": (0, 0x77), "f10": (0, 0x79), "f11": (0, 0x7A)}   # (modificadores, tecla virtual)
 _MOD_NOREPEAT, _WM_HOTKEY, _WM_QUIT, _WM_USER = 0x4000, 0x0312, 0x0012, 0x0400
 
@@ -31,7 +32,7 @@ _k32.GetCurrentThreadId.restype = wintypes.DWORD
 
 
 def label(key):
-    return dict((v, t) for t, v in OPTIONS + AI_OPTIONS).get(key, key)
+    return dict((v, t) for t, v in OPTIONS + AI_OPTIONS + SNIP).get(key, key)
 
 
 class GlobalHotkey:

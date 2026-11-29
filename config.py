@@ -66,6 +66,7 @@ class Config:
     open_hotkey: str = "ctrl+f1"   # abre Ajustes con el historial arriba (ver globalkey.OPTIONS)
     copy_hotkey: str = "alt+f1"    # copia el último dictado al portapapeles, sin abrir nada
     ai_hotkey: str = "f10"         # dictar con IA (ver ai.py); el dueño usa F8
+    snip_hotkey: str = "ctrl+alt+s"   # abre la captura de Windows (como Win+Shift+S): el teclado del dueño no tiene tecla Windows
     ai_model: str = "gemini-3.1-flash-lite"   # modelo de Gemini del modo IA (ai.MODELS, se elige en Ajustes)
     ai_model_v: int = 1            # 1 = ya pasó al modelo rápido (v1.3.7); ver _load
 

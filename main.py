@@ -817,6 +817,7 @@ def main():
         open_key.stop()
         copy_key.stop()
         ai_key.stop()
+        snip_key.stop()
         icon.stop()
 
     upd = None
@@ -853,6 +854,7 @@ def main():
         open_key.stop()
         copy_key.stop()
         ai_key.stop()
+        snip_key.stop()
         ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(_mutex["h"]))
         args = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable,
                                                                       os.path.abspath(sys.argv[0])]
@@ -903,12 +905,16 @@ def main():
     # misma cola que F9, así nunca se pisan; el hilo del atajo solo encola (no se traba nunca).
     ai_key = globalkey.GlobalHotkey(lambda: _toggles.put(("local", True)))
     _set_ai_hotkey(config.ai_hotkey)
+    # Captura de pantalla (lo mismo que Win+Shift+S): el teclado del dueño no tiene tecla Windows ni ImprPant
+    snip_key = globalkey.GlobalHotkey(lambda: os.startfile("ms-screenclip:"))
+    _arm_global(snip_key, config.snip_hotkey, "captura de pantalla")
 
     def do_quit(icon, item):
         print("[salida] Salir desde el menú del ícono")
         open_key.stop()
         copy_key.stop()
         ai_key.stop()
+        snip_key.stop()
         icon.stop()
         overlay.stop()
 
