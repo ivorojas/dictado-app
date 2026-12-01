@@ -227,6 +227,11 @@ icono.ico      ícono (degradé cian→violeta con barras de onda), generado por
   (sin "!"): en F9 normal copia al cortar; en F8 usa la selección ya copiada; con Cruce lo hace la PC donde
   pega ({"t":"text","upper":true}). Vocabulario: `config._TERMS_V1` (HubSpot, GHL, Zapier...) se suma una vez
   a lo guardado (`vocab_v`), porque escribía "hotspot" en vez de HubSpot.
+  v1.3.15: con UNA palabra sola la detección de idioma falla (real: "inglés" 4% → "Mashukula", y pegaba eso
+  encima de la selección). El patrón acepta "Ma shukula"/"Mashukula", y `Transcriber._maybe_caps` repite en
+  español con "Mayúscula" de pista SOLO si son ≤3 palabras, empieza con m y suena a -cula/-kula o "mayus".
+  Probado con voces sintéticas: 6/8 mayúscula reconocidas, 0/13 palabras parecidas (Maybe, My school, Más,
+  Mamá, Muscle...) cambiadas. Sin ese filtro de sonido, "Maybe" salía "Mayúscula": no sacarlo.
 - **No usa la nube ni IA** para el dictado normal. Cleanup Gemini (cleaner.py) existe pero está OFF y oculto.
 - **MODO IA (v1.3.0, lo pidió el dueño)**: `ai.py`. Mientras grabás, la tecla `config.ai_hotkey` (F10; opciones
   F10/F8/F11/F7, globalkey.AI_OPTIONS) activa el modo IA en ESE dictado: se copia el texto seleccionado

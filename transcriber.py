@@ -1,6 +1,7 @@
 """STT local con faster-whisper en CUDA."""
 import os
 import re
+import unicodedata
 import sys
 import time
 from pathlib import Path
@@ -54,9 +55,16 @@ def is_noise(text: str) -> bool:
 # "Mayúscula" como PRIMERA o ÚLTIMA palabra del dictado = gritar: lo demás va todo en mayúsculas y
 # termina con muchos signos de exclamación (pedido del dueño, en cualquier idioma, también en modo IA).
 # "mayus", "mayús", "mayúscula(s)"... y como lo escucha mal Whisper ("Mascula", "Máscula",
-# "Mais cula"); en inglés caps / all caps / uppercase. "Más" solo NO (es una palabra común).
-_WORD = (r"(?:may[uú]s(?:c?ul[ao]s?)?|m[aá][iy]?[uú]?s\s?c?ul[ao]s?|"
+# "Mais cula", "Ma shukula", "Mashukula"); en inglés caps / all caps / uppercase. "Más" solo NO
+# (es una palabra común), "masculino" tampoco.
+_WORD = (r"(?:may[uú]s(?:c?ul[ao]s?)?|"
+         r"m[aá]\s?(?:i|y|ll|j)?[uú]?(?:sh|ch|s|x)h?[uú]?\s?[ckq]?[uú]?l[ao]s?|"
          r"all\s+caps|caps|uppercase)")
+# Dictado de UNA palabra que empieza con "m" y no se reconoció: con una sola palabra la detección
+# de idioma suele fallar (vista: "inglés" con 4% → "Mashukula") y Whisper la escribe como sea. Se
+# repite SOLO ese caso en español con la palabra como pista; si da "mayúscula", vale; si no, nada
+# cambia.
+_CAPS_HINT = "Mayúscula. Mayúsculas. Mayús."
 _CAPS_START = re.compile(r"^\s*[¡¿]?\s*" + _WORD + r"\b[\s,.:;!¡?-]*", re.I)
 _CAPS_ONLY = re.compile(r"^[\s¡¿]*" + _WORD + r"[\s,.:;!¡?-]*$", re.I)
 _CAPS_END = re.compile(r"[\s,.:;!¡?-]*\b" + _WORD + r"[\s.!?]*$", re.I)
@@ -234,6 +242,7 @@ class Transcriber:
             # más sensible la recupera; si era silencio de verdad, sigue vacío.
             print("[stt] el VAD no encontró voz — reintento con VAD sensible")
             text = self._decode(audio, lang, 0.25, single_pass)
+        text = self._maybe_caps(audio, text)
         clean = _strip_hallucinations(text)
         if clean != text:
             print("[stt] alucinación de subtítulos filtrada del final")
@@ -241,14 +250,28 @@ class Transcriber:
               f"idioma {t_lang:.2f}s)")
         return _finalize(clean)
 
-    def _decode(self, audio, lang, vad_threshold, single_pass=False):
+    def _maybe_caps(self, audio, text):
+        words = re.findall(r"[^\W\d_]+", text)
+        if not 1 <= len(words) <= 3 or not words[0].lower().startswith("m") or caps_only(text):
+            return text
+        # y que SUENE a "mayúscula" (termina en -cula/-kula/-scola) o a "mayús" ("Maya S"): sin esto,
+        # con la pista, "Maybe" o "My school" también salían "Mayúscula" (probado).
+        flat = re.sub(r"[^a-z]", "", unicodedata.normalize("NFKD", text.lower()))
+        if not (re.search(r"[ckq].{0,2}l[aoeu]s?$", flat) or re.fullmatch(r"ma[iy]a?[eu]?s", flat)):
+            return text
+        alt = self._decode(audio, "es", 0.5, hotwords=_CAPS_HINT)
+        ok = caps_only(alt)
+        print(f"[stt] ¿mayúscula? reintento en español: {'sí' if ok else 'no'}")
+        return alt if ok else text
+
+    def _decode(self, audio, lang, vad_threshold, single_pass=False, hotwords=None):
         segments, _ = self._model.transcribe(
             audio,
             language="es" if single_pass else lang,   # con single_pass el idioma lo pisa cada segmento
             multilingual=single_pass,
             beam_size=5,                        # precisión (mejor en palabras/nombres ambiguos)
             condition_on_previous_text=False,   # evita arrastrar contexto/repeticiones
-            hotwords=(self.config.vocabulary or None),   # sesga hacia TUS términos/nombres
+            hotwords=(hotwords or self.config.vocabulary or None),   # sesga hacia TUS términos/nombres
             vad_filter=True,
             vad_parameters={"threshold": vad_threshold, "min_silence_duration_ms": 300},
         )
