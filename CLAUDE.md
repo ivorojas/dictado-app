@@ -270,6 +270,10 @@ icono.ico      ícono (degradé cian→violeta con barras de onda), generado por
   `ai.MODELS`; solo en la PC con la clave). Si Whisper devuelve solo un sonido ("Music.", "Cough.",
   `transcriber.is_noise`) o el pedido es de una palabra sin selección, NO se manda a Gemini (antes "Music."
   generó un párrafo sobre música). Rayas (— –) prohibidas: regla en el prompt + `ai._no_dashes`.
+  v1.3.17: Google a veces está saturado (503 en 3.8 Flash y 3.1 Lite el 2026-12-03, y otro modelo colgado 45 s).
+  `ai.generate` reintenta 1 vez el mismo modelo y después pasa por `_FALLBACK` (3.1 Lite, 3.5 Lite, 2.5 Flash);
+  cada intento corta a los `_TRY_S`=15 s, total `timeout`=45 s. Probado contra la API real en plena caída: 503,
+  503 → respondió 3.5 Lite (~11 s). Sin red falla en ~1 s como antes.
 
 ## Estado actual (v1.2.0)
 Funciona end-to-end: dicta, transcribe, pega donde cortás, overlay con espectro, sonidos, splash, avisos si el

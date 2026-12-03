@@ -7,6 +7,7 @@ La clave de Gemini se guarda cifrada con DPAPI (solo tu usuario de Windows la pu
 """
 import ctypes
 import json
+import time
 import re
 import urllib.error
 import urllib.request
@@ -24,6 +25,9 @@ MODELS = [("3.1 Flash Lite", "gemini-3.1-flash-lite"), ("3.5 Flash Lite", "gemin
 # pide lo mínimo que acepta cada modelo (los Lite ya no piensan). Medido el 2026-10-03.
 _THINK = {"gemini-3.8-flash": {"thinkingLevel": "low"}, "gemini-3.5-flash": {"thinkingBudget": 0},
           "gemini-2.5-flash": {"thinkingBudget": 0}}
+_BUSY = {429, 500, 502, 503, 504}
+_FALLBACK = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
+_TRY_S = 15
 KEY_PATH = APP_DIR / "gemini.key"
 SYSTEM = (
     "You write text that will be pasted directly where the user is typing (a chat, an email, a "
@@ -94,26 +98,55 @@ def generate(instruction, selected=None, model=None, timeout=45):
     user = f"USER REQUEST (dictated):\n{instruction}"
     if selected:
         user += f"\n\nSELECTED TEXT:\n{selected}"
-    body = {"systemInstruction": {"parts": [{"text": SYSTEM}]},
-            "contents": [{"role": "user", "parts": [{"text": user}]}]}
-    if model in _THINK:
-        body["generationConfig"] = {"thinkingConfig": _THINK[model]}
+    def ask(m):
+        body = {"systemInstruction": {"parts": [{"text": SYSTEM}]},
+                "contents": [{"role": "user", "parts": [{"text": user}]}]}
+        if m in _THINK:
+            body["generationConfig"] = {"thinkingConfig": _THINK[m]}
 
-    def ask():
-        req = urllib.request.Request(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-            data=json.dumps(body).encode("utf-8"),
-            headers={"x-goog-api-key": key, "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.load(r)
-    try:
+        def post():
+            req = urllib.request.Request(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+                data=json.dumps(body).encode("utf-8"),
+                headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+            left = deadline - time.monotonic()
+            if left < 1:
+                raise TimeoutError
+            with urllib.request.urlopen(req, timeout=min(_TRY_S, left)) as r:
+                return json.load(r)
         try:
-            data = ask()
+            return post()
         except urllib.error.HTTPError as e:
             if e.code != 400 or "generationConfig" not in body:
                 raise
             del body["generationConfig"]      # Google cambió qué acepta ese modelo: sin el ajuste
-            data = ask()
+            return post()
+
+    # Google a veces está saturado (503, visto 2026-12-03 en un dictado con IA) o limita (429): se
+    # reintenta una vez el mismo modelo y después se prueba con otro, en vez de perder el pedido.
+    # Si un modelo se cuelga (visto: 45 s sin respuesta), a los _TRY_S se pasa al siguiente.
+    tries = [model, model] + [m for m in _FALLBACK if m != model]
+    deadline = time.monotonic() + timeout
+    try:
+        hung = set()
+        for i, m in enumerate(tries):
+            if m in hung:
+                continue                   # colgado o sin red: reintentar el MISMO modelo no ayuda
+            try:
+                data = ask(m)
+                break
+            except urllib.error.HTTPError as e:
+                if i == len(tries) - 1 or (e.code not in _BUSY and not (e.code == 404 and m != model)):
+                    raise
+                why = e.code
+            except (urllib.error.URLError, TimeoutError, OSError):
+                if i == len(tries) - 1 or deadline - time.monotonic() < 1:
+                    raise
+                hung.add(m)
+                why = "sin respuesta"
+            nxt = next(x for x in tries[i + 1:] if x not in hung)
+            print(f"[ia] {m}: {why}, reintento" + (f" con {nxt}" if nxt != m else ""))
+            time.sleep(0.3)
         parts = data["candidates"][0]["content"]["parts"]
         text = "".join(p.get("text", "") for p in parts).strip()
     except urllib.error.HTTPError as e:

@@ -1,6 +1,6 @@
 ; Instalador de Dictado App (Inno Setup 6)
 #define AppName "Dictado App"
-#define AppVersion "1.3.16"
+#define AppVersion "1.3.17"
 #define AppExe "DictadoApp.exe"
 
 [Setup]
