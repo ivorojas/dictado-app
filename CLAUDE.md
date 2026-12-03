@@ -232,6 +232,10 @@ icono.ico      ícono (degradé cian→violeta con barras de onda), generado por
   español con "Mayúscula" de pista SOLO si son ≤3 palabras, empieza con m y suena a -cula/-kula o "mayus".
   Probado con voces sintéticas: 6/8 mayúscula reconocidas, 0/13 palabras parecidas (Maybe, My school, Más,
   Mamá, Muscle...) cambiadas. Sin ese filtro de sonido, "Maybe" salía "Mayúscula": no sacarlo.
+  v1.3.16: igual salían "Máshukulia", "Masukulya" (reales). `caps_only` ahora compara por SONIDO
+  (`_sound_key`: saca sh/ch/ll/y/j/i/h, k=c; a 2 letras o menos de "mauscula", empieza con "ma", ≤2 palabras).
+  El dueño: "no me interesa si detecta alguna parecida" → se prefiere de más a de menos ("Más chula" cuenta).
+  "Más", "Masculino", "Músculo", "Marcela", "Maybe" no.
 - **No usa la nube ni IA** para el dictado normal. Cleanup Gemini (cleaner.py) existe pero está OFF y oculto.
 - **MODO IA (v1.3.0, lo pidió el dueño)**: `ai.py`. Mientras grabás, la tecla `config.ai_hotkey` (F10; opciones
   F10/F8/F11/F7, globalkey.AI_OPTIONS) activa el modo IA en ESE dictado: se copia el texto seleccionado

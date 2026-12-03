@@ -77,9 +77,45 @@ def is_gpu_error(e) -> bool:
     return "cuda" in s or "cublas" in s or "cudnn" in s
 
 
+def _flat(text: str) -> str:
+    return re.sub(r"[^a-z]", "", unicodedata.normalize("NFKD", text.lower()))
+
+
+def _sound_key(flat: str) -> str:
+    """Cómo SUENA, sin las letras que Whisper cambia al escuchar mal "mayúscula": sh/ch/ll/y/j/i
+    (la "y" de mayúscula), k/q = c, h muda. "Máshukulia", "Masukulya", "Mashukula" y "mayúscula"
+    quedan a 1 o 2 letras de distancia."""
+    k = re.sub(r"sh|ch|ll|[yjih]", "", flat)
+    k = re.sub(r"[kq]", "c", k).replace("z", "s")
+    return re.sub(r"(.)\1+", r"\1", k)
+
+
+def _dist(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def _sounds_like_caps(text: str) -> bool:
+    """Una o dos palabras que SUENAN a "mayúscula(s)", la escriba Whisper como la escriba. El dueño
+    prefiere que alguna palabra parecida también cuente antes que fallar ("no me interesa si detecta
+    alguna parecida"). Empieza con "ma" (así "músculo" no) y no es "Más" ni "masculino"."""
+    if len(re.findall(r"[^\W\d_]+", text)) > 2:
+        return False
+    flat = _flat(text)
+    if not flat.startswith("ma") or len(flat) < 6:
+        return False
+    k = _sound_key(flat)
+    return min(_dist(k, "mauscula"), _dist(k, "mausculas")) <= 2
+
+
 def caps_only(text: str) -> bool:
     """True si el dictado es SOLO "mayúscula" (o "mayus"...): pasar a mayúsculas lo seleccionado."""
-    return bool(_CAPS_ONLY.match(text))
+    return bool(_CAPS_ONLY.match(text)) or _sounds_like_caps(text)
 
 
 def caps_command(text: str):
@@ -254,10 +290,11 @@ class Transcriber:
         words = re.findall(r"[^\W\d_]+", text)
         if not 1 <= len(words) <= 3 or not words[0].lower().startswith("m") or caps_only(text):
             return text
-        # y que SUENE a "mayúscula" (termina en -cula/-kula/-scola) o a "mayús" ("Maya S"): sin esto,
+        # y que SUENE a "mayúscula" (termina en -cula/-kulia/-scola) o a "mayús" ("Maya S"): sin esto,
         # con la pista, "Maybe" o "My school" también salían "Mayúscula" (probado).
-        flat = re.sub(r"[^a-z]", "", unicodedata.normalize("NFKD", text.lower()))
-        if not (re.search(r"[ckq].{0,2}l[aoeu]s?$", flat) or re.fullmatch(r"ma[iy]a?[eu]?s", flat)):
+        flat = _flat(text)
+        if not (re.search(r"[ckqgs][^aeiou]?[uo]?[^aeiou]?l[aeiouy]*s?$", flat)
+                or re.fullmatch(r"ma[iy]a?[eu]?s", flat)):
             return text
         alt = self._decode(audio, "es", 0.5, hotwords=_CAPS_HINT)
         ok = caps_only(alt)
